@@ -8,9 +8,12 @@ Starting cash target is $100,000.00. Alpaca paper account verification is pendin
 
 ## Forward performance
 
+The 2027-01-27 test compares a strict 1.5-percentage-point shadow threshold with the original 1-point rule. Alpaca paper orders use the original rule.
+
 | Portfolio | Closed trades | Wins | Losses | Break-even | Win % | P&L | Avg. P&L | Avg. win | Avg. loss | Profit factor | Max drawdown |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Odds strategy · shadow | 0 | 0 | 0 | 0 | — | $0.00 | — | — | — | — | — |
+| 1.5-point candidate · shadow | 0 | 0 | 0 | 0 | — | $0.00 | — | — | — | — | — |
 | Always-long · shadow | 0 | 0 | 0 | 0 | — | $0.00 | — | — | — | — | — |
 | Flat · shadow | 0 | 0 | 0 | 0 | — | $0.00 | — | — | — | — | — |
 | Odds strategy · Alpaca paper fills | 0 | 0 | 0 | 0 | — | $0.00 | — | — | — | — | — |
@@ -18,6 +21,8 @@ Starting cash target is $100,000.00. Alpaca paper account verification is pendin
 - Watched meetings: 0. Valid odds pairs: 0. Matched shadow windows: 0.
 - Broker entry intents: 0. Entries with a fill: 0. Entry fill rate: —. Closed broker round trips: 0.
 - Matched shadow odds strategy minus always-long P&L: —.
+- Candidate matched windows: 0. Awaiting a matched candidate window.
+- Private pre-entry ML feature records: 0.
 - Recorded session statuses are empty.
 
 Win rate is wins divided by completed round trips, including break-even trades in the denominator. Profit factor is gross winning P&L divided by absolute gross losing P&L. Drawdown uses realized end-of-window equity from $100,000 and excludes intraday mark-to-market dips. Shadow P&L uses captured IEX midpoints less 2 bps per side. Alpaca P&L uses its simulated fills before additional modeled costs.
@@ -26,7 +31,7 @@ Positive shadow P&L against flat and a positive matched P&L difference against a
 
 ## Meeting log
 
-| Meeting | Capture status | Odds rule | Odds shadow P&L | Always-long shadow P&L | Alpaca paper P&L |
-| --- | --- | --- | ---: | ---: | ---: |
+| Meeting | Capture status | Original rule | Candidate | Original shadow P&L | Candidate shadow P&L | Always-long shadow P&L | Flat P&L | Alpaca paper P&L |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 
-Generated from local paper-run records. Account identifiers, credentials, and order IDs stay local.
+Generated from local paper-run records. Credentials, account and order identifiers, and pre-entry data stay local.
