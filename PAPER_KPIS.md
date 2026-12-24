@@ -2,6 +2,10 @@
 
 Forward results only. The historical 2024–2026 study recorded two odds-strategy trades, a 50% win rate, and $0.19 net at the primary modeled cost.
 
+## Daily paper portfolio equity
+
+Starting cash target is $100,000.00. Alpaca paper account verification is pending.
+
 ## Forward performance
 
 | Portfolio | Closed trades | Wins | Losses | Break-even | Win % | P&L | Avg. P&L | Avg. win | Avg. loss | Profit factor | Max drawdown |
