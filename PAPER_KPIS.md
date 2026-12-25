@@ -12,6 +12,16 @@ Started on 2026-12-24 with $100,000.00 in verified Alpaca paper equity.
 
 Daily change is measured from the previous recorded trading session's close. The first session uses starting equity. Missing marks leave daily change blank, and weekends and exchange holidays have no rows. This account-level equity change includes the effects of any external activity.
 
+## Non-FOMC rehearsal
+
+2026-12-28 · armed. Read-only IEF quote capture with a simulated always-long baseline. FOMC rules stay in cash because there is no decision on this date.
+
+| IEF shares | Cost per side | Always-long net P&L | Flat P&L |
+| ---: | ---: | ---: | ---: |
+| 100 | 2 bps | — | — |
+
+Rehearsal results are excluded from the FOMC performance totals and account equity.
+
 ## Forward performance
 
 The 2027-01-27 test compares a strict 1.5-percentage-point shadow threshold with the original 1-point rule. Alpaca paper orders use the original rule.
