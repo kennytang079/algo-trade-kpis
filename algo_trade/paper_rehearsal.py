@@ -1,27 +1,34 @@
-"""Schedule one read-only IEF rehearsal outside the FOMC sample."""
+"""Schedule or move a read-only IEF rehearsal outside the FOMC sample."""
 
 import argparse
+import fcntl
 import json
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .fomc import EASTERN, Protocol
 from .paper import ENTRY_GRACE, clock, fresh_quote, paper_credentials, schedule
 from .paper_api import ApiError, PaperBroker
-from .paper_kpis import REHEARSAL_FILE, atomic_write, midpoint_pnl
+from .paper_kpis import REHEARSAL_ARCHIVE, REHEARSAL_FILE, atomic_write, midpoint_pnl, update_report
 
 
-def arm(day, protocol, broker):
-    if day <= clock().date():
-        raise ValueError("Choose a future trading date for the rehearsal")
+PACIFIC = ZoneInfo("America/Los_Angeles")
+SERVICE_LOCK = ".service.lock"
+SERVICE_STATUS = "service-status.json"
+
+
+def arm(day, protocol, broker, now):
     if any(at.date() == day for at in schedule(Path("research/fomc-paper-schedule.json"))):
         raise ValueError("Use the original watcher on a scheduled FOMC date")
-    broker.account()
-    session, _ = broker.session_and_previous(day)
     anchor = datetime(day.year, day.month, day.day, 14, tzinfo=EASTERN)
     cutoff, entry, _, exit_at = protocol.times(anchor)
     start = cutoff - timedelta(minutes=10)
+    if now >= start:
+        raise ValueError(f"Choose a future session or schedule today before {start.astimezone(PACIFIC):%I:%M %p Pacific}")
+    broker.account()
+    session, _ = broker.session_and_previous(day)
     opened = datetime.fromisoformat(f"{day}T{session['open']}").replace(tzinfo=EASTERN)
     closed = datetime.fromisoformat(f"{day}T{session['close']}").replace(tzinfo=EASTERN)
     if not opened < start < entry < exit_at < closed:
@@ -30,6 +37,49 @@ def arm(day, protocol, broker):
     return {"date": day.isoformat(), "status": "armed", "start_at": start.isoformat(),
             "entry_at": entry.isoformat(), "exit_at": exit_at.isoformat(),
             "shares": protocol.shares, "cost_bps": protocol.primary_cost_bps}
+
+
+def save_record(path, record):
+    atomic_write(path, json.dumps(record, indent=2, sort_keys=True) + "\n", private=True)
+
+
+def missed_capture(plan, now):
+    for side in ("entry", "exit"):
+        if side + "_quote" not in plan and now >= datetime.fromisoformat(plan[side + "_at"]) + ENTRY_GRACE:
+            return f"missing_{side}_quote"
+    return None
+
+
+def schedule_rehearsal(day, state_dir, credentials, protocol, output, *, clock_fn=clock):
+    path = state_dir / REHEARSAL_FILE
+    state_dir.mkdir(parents=True, exist_ok=True)
+    with (state_dir / SERVICE_LOCK).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("The paper service is busy. Try again after this check or rehearsal finishes.") from None
+        now = clock_fn()
+        previous = json.loads(path.read_text()) if path.exists() else None
+        if previous and previous["date"] == day.isoformat():
+            if previous["status"] in {"armed", "running"} and missed_capture(previous, now):
+                raise ValueError("This rehearsal's capture window has passed. Choose another trading date.")
+            return previous
+        if previous and previous["status"] == "running":
+            if now < datetime.fromisoformat(previous["exit_at"]) + ENTRY_GRACE:
+                raise ValueError("An active rehearsal already captured its entry. Let it finish before moving it.")
+        broker = PaperBroker(credentials=paper_credentials(credentials))
+        plan = arm(day, protocol, broker, now)
+        if previous:
+            if previous["status"] in {"armed", "running"}:
+                previous["status"] = missed_capture(previous, now) or "rescheduled"
+            archive_day = date.fromisoformat(previous["date"]).isoformat()
+            save_record(state_dir / REHEARSAL_ARCHIVE / f"{archive_day}.json", previous)
+        save_record(path, plan)
+        status = state_dir / SERVICE_STATUS
+        service = json.loads(status.read_text()) if status.exists() else {}
+        save_record(status, {**service, "publish_pending": True})
+        update_report(state_dir, output, protocol)
+        return plan
 
 
 def capture(broker, at, clock_fn, sleep):
@@ -65,15 +115,12 @@ def run_due(state_dir, credentials, note, *, clock_fn=clock, sleep=time.sleep):
 
     def save(status):
         plan["status"] = status
-        atomic_write(path, json.dumps(plan, indent=2, sort_keys=True) + "\n", private=True)
+        save_record(path, plan)
 
     entry = datetime.fromisoformat(plan["entry_at"])
     exit_at = datetime.fromisoformat(plan["exit_at"])
-    if "entry_quote" not in plan and now >= entry + ENTRY_GRACE:
-        save("missing_entry_quote")
-        return
-    if "exit_quote" not in plan and now >= exit_at + ENTRY_GRACE:
-        save("missing_exit_quote")
+    if status := missed_capture(plan, now):
+        save(status)
         return
 
     broker = PaperBroker(credentials=paper_credentials(credentials))
@@ -85,7 +132,8 @@ def run_due(state_dir, credentials, note, *, clock_fn=clock, sleep=time.sleep):
             save(f"missing_{side}_quote")
             return
         plan[field] = snapshot
-        save("running")
+        if side == "entry":
+            save("running")
     plan["always_long_net_usd"] = str(midpoint_pnl(plan["entry_quote"], plan["exit_quote"],
                                                   plan["shares"], plan["cost_bps"]))
     save("complete")
@@ -93,22 +141,18 @@ def run_due(state_dir, credentials, note, *, clock_fn=clock, sleep=time.sleep):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--date", required=True, type=date.fromisoformat)
+    parser.add_argument("--date", type=date.fromisoformat, help="Trading date in Eastern Time. Defaults to today.")
     parser.add_argument("--state-dir", type=Path, default=Path("runs/paper"))
     parser.add_argument("--credentials", type=Path, default=Path("runs/alpaca-paper-credentials.json"))
+    parser.add_argument("--kpis", type=Path, default=Path("PAPER_KPIS.md"))
     args = parser.parse_args(argv)
-    path = args.state_dir / REHEARSAL_FILE
     try:
-        if path.exists():
-            plan = json.loads(path.read_text())
-            if plan["date"] != args.date.isoformat():
-                raise ValueError("A rehearsal already exists in this state directory")
-        else:
-            protocol = Protocol(**json.loads(Path("research/fomc-2024-2026-config.json").read_text()))
-            broker = PaperBroker(credentials=paper_credentials(args.credentials))
-            plan = arm(args.date, protocol, broker)
-            atomic_write(path, json.dumps(plan, indent=2, sort_keys=True) + "\n", private=True)
-        print(f"Rehearsal {plan['status']} | {plan['start_at']} through {plan['exit_at']} | {path}")
+        protocol = Protocol(**json.loads(Path("research/fomc-2024-2026-config.json").read_text()))
+        plan = schedule_rehearsal(args.date or clock().date(), args.state_dir, args.credentials, protocol, args.kpis)
+        start = datetime.fromisoformat(plan["start_at"]).astimezone(PACIFIC)
+        exit_at = datetime.fromisoformat(plan["exit_at"]).astimezone(PACIFIC)
+        print(f"Rehearsal {plan['status'].replace('_', ' ')} on {start:%A, %B %d, %Y} "
+              f"from {start:%I:%M %p} through {exit_at:%I:%M %p} Pacific.")
     except (ApiError, OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"Paper rehearsal: {exc}\n")
 

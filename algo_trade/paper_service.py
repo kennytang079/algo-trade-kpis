@@ -12,7 +12,7 @@ from .paper import clock, paper_credentials, run_watch, schedule
 from .paper_api import ApiError, PaperBroker, market_for
 from .paper_daily import PORTFOLIO_FILE, account_fingerprint, initialize, read_portfolio, refresh
 from .paper_kpis import atomic_write, update_report
-from .paper_rehearsal import run_due
+from .paper_rehearsal import SERVICE_LOCK, SERVICE_STATUS, run_due
 
 
 def save_state(path, obj):
@@ -88,9 +88,9 @@ def main(argv=None):
     parser.add_argument("--github-repo", required=True)
     args = parser.parse_args(argv)
     args.submit_paper_orders = True
-    path = args.state_dir / "service-status.json"
+    path = args.state_dir / SERVICE_STATUS
     args.state_dir.mkdir(parents=True, exist_ok=True)
-    with (args.state_dir / ".service.lock").open("a") as lock:
+    with (args.state_dir / SERVICE_LOCK).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

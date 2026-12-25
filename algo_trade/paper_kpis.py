@@ -15,6 +15,7 @@ from .paper_daily import equity_changes, read_portfolio
 
 
 REHEARSAL_FILE = "rehearsal.json"
+REHEARSAL_ARCHIVE = "rehearsals"
 
 
 def atomic_write(path, content, *, private=False):
@@ -102,25 +103,27 @@ def daily_section(portfolio, target):
     return lines
 
 
-def rehearsal_section(rehearsal):
-    if rehearsal is None:
+def rehearsal_section(rehearsals):
+    if not rehearsals:
         return []
-    status = rehearsal["status"].replace("_", " ")
-    pnl = rehearsal.get("always_long_net_usd")
-    result = None if pnl is None else Decimal(pnl)
+    rows = []
+    for rehearsal in rehearsals:
+        status = rehearsal["status"].replace("_", " ")
+        pnl = rehearsal.get("always_long_net_usd")
+        result = None if pnl is None else Decimal(pnl)
+        rows.append(f"| {rehearsal['date']} | {status} | {rehearsal['shares']} | "
+                    f"{rehearsal['cost_bps']} bps | {dollars(result)} | "
+                    f"{dollars(Decimal(0) if result is not None else None)} |")
     return [
-        "## Non-FOMC rehearsal", "",
-        f"{rehearsal['date']} · {status}. Read-only IEF quote capture with a simulated always-long baseline. "
-        "FOMC rules stay in cash because there is no decision on this date.", "",
-        "| IEF shares | Cost per side | Always-long net P&L | Flat P&L |",
-        "| ---: | ---: | ---: | ---: |",
-        f"| {rehearsal['shares']} | {rehearsal['cost_bps']} bps | {dollars(result)} | "
-        f"{dollars(Decimal(0) if pnl is not None else None)} |", "",
+        "## Non-FOMC rehearsals", "",
+        "Read-only IEF quote capture with simulated always-long and flat baselines.", "",
+        "| Date | Status | IEF shares | Cost per side | Always-long net P&L | Flat P&L |",
+        "| --- | --- | ---: | ---: | ---: | ---: |", *rows, "",
         "Rehearsal results are excluded from the FOMC performance totals and account equity.", "",
     ]
 
 
-def render(states, protocol, portfolio=None, rehearsal=None):
+def render(states, protocol, portfolio=None, rehearsals=()):
     candidate_label = f"{SHADOW_THRESHOLD_PP}-point candidate · shadow"
     results = {name: [] for name in ("Odds strategy · shadow", candidate_label, "Always-long · shadow", "Flat · shadow",
                                     "Odds strategy · Alpaca paper fills")}
@@ -187,7 +190,7 @@ def render(states, protocol, portfolio=None, rehearsal=None):
         "# FOMC IEF paper-trading KPIs", "",
         "Forward results only. The historical 2024–2026 study recorded two odds-strategy trades, "
         "a 50% win rate, and $0.19 net at the primary modeled cost.", "", *daily_section(portfolio, cash),
-        *rehearsal_section(rehearsal),
+        *rehearsal_section(rehearsals),
         "## Forward performance", "",
         f"The {SHADOW_MEETING} test compares a strict {SHADOW_THRESHOLD_PP}-percentage-point shadow threshold "
         "with the original 1-point rule. Alpaca paper orders use the original rule.", "",
@@ -238,9 +241,15 @@ def gh_publish(repo, content):
 
 def update_report(state_dir, output, protocol, *, repo=None):
     states = [json.loads(file.read_text()) for file in sorted(state_dir.glob("????-??-??.json"))]
-    path = state_dir / REHEARSAL_FILE
-    rehearsal = json.loads(path.read_text()) if path.exists() else None
-    content = render(states, protocol, read_portfolio(state_dir), rehearsal)
+    archives = sorted((state_dir / REHEARSAL_ARCHIVE).glob("????-??-??.json"))
+    active = state_dir / REHEARSAL_FILE
+    paths = [*archives, active] if active.exists() else archives
+    rehearsals = {}
+    for path in paths:
+        record = json.loads(path.read_text())
+        rehearsals[record["date"]] = record
+    content = render(states, protocol, read_portfolio(state_dir),
+                     [rehearsals[day] for day in sorted(rehearsals)])
     atomic_write(output, content)
     if repo:
         try:
