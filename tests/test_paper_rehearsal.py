@@ -1,16 +1,26 @@
 import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from contextlib import redirect_stdout
+from datetime import date, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from algo_trade.fomc import EASTERN, Protocol
 from algo_trade.paper_kpis import REHEARSAL_ARCHIVE, REHEARSAL_FILE, rehearsal_section
-from algo_trade.paper_rehearsal import SERVICE_STATUS, run_due, schedule_rehearsal
+from algo_trade.paper_rehearsal import SERVICE_STATUS, main, run_due, schedule_rehearsal
 
 
 class PaperRehearsalTest(unittest.TestCase):
+    def test_default_date_uses_pacific_calendar(self):
+        plan = {"status": "armed", "start_at": "2026-12-28T12:50:00-05:00", "exit_at": "2026-12-28T14:30:00-05:00"}
+        with patch("algo_trade.paper_rehearsal.clock", return_value=datetime(2026, 12, 29, 1, tzinfo=EASTERN)), \
+             patch("algo_trade.paper_rehearsal.schedule_rehearsal", return_value=plan) as schedule, \
+             redirect_stdout(StringIO()):
+            main([])
+        self.assertEqual(schedule.call_args.args[0], date(2026, 12, 28))
+
     def test_rehearsal_records_fresh_midpoints_and_never_writes_orders(self):
         start = datetime(2026, 12, 28, 12, 50, tzinfo=EASTERN)
         entry = start + timedelta(minutes=11)

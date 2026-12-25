@@ -141,14 +141,15 @@ def run_due(state_dir, credentials, note, *, clock_fn=clock, sleep=time.sleep):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--date", type=date.fromisoformat, help="Trading date in Eastern Time. Defaults to today.")
+    parser.add_argument("--date", type=date.fromisoformat, help="Trading date. Defaults to today in Pacific Time.")
     parser.add_argument("--state-dir", type=Path, default=Path("runs/paper"))
     parser.add_argument("--credentials", type=Path, default=Path("runs/alpaca-paper-credentials.json"))
     parser.add_argument("--kpis", type=Path, default=Path("PAPER_KPIS.md"))
     args = parser.parse_args(argv)
     try:
         protocol = Protocol(**json.loads(Path("research/fomc-2024-2026-config.json").read_text()))
-        plan = schedule_rehearsal(args.date or clock().date(), args.state_dir, args.credentials, protocol, args.kpis)
+        day = args.date or clock().astimezone(PACIFIC).date()
+        plan = schedule_rehearsal(day, args.state_dir, args.credentials, protocol, args.kpis)
         start = datetime.fromisoformat(plan["start_at"]).astimezone(PACIFIC)
         exit_at = datetime.fromisoformat(plan["exit_at"]).astimezone(PACIFIC)
         print(f"Rehearsal {plan['status'].replace('_', ' ')} on {start:%A, %B %d, %Y} "
