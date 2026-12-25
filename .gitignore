@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+runs/
+research/raw/
+research/saturday-report-delivery.json
+.env
+.env.*

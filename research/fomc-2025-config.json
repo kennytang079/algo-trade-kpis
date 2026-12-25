@@ -1,0 +1,13 @@
+{
+  "dataset_id": "fomc-2025-ief-v1",
+  "instrument": "IEF",
+  "forecast_lead_minutes": 60,
+  "odds_max_age_minutes": 5,
+  "entry_delay_minutes": 1,
+  "exit_after_minutes": 30,
+  "shares": 100,
+  "starting_cash_micro": 100000000000,
+  "odds_change_min_micro": 10000,
+  "primary_cost_bps": 2,
+  "sensitivity_cost_bps": [0, 2, 5, 10]
+}
