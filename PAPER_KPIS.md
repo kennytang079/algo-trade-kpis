@@ -4,7 +4,13 @@ Forward results only. The historical 2024–2026 study recorded two odds-strateg
 
 ## Daily paper portfolio equity
 
-Starting cash target is $100,000.00. Alpaca paper account verification is pending.
+Started on 2026-12-24 with $100,000.00 in verified Alpaca paper equity.
+
+| Trading date | Closing equity | Daily change | Daily return | Since start |
+| --- | ---: | ---: | ---: | ---: |
+| 2026-12-24 | — | — | — | — |
+
+Daily change is measured from the previous recorded trading session's close. The first session uses starting equity. Missing marks leave daily change blank, and weekends and exchange holidays have no rows. This account-level equity change includes the effects of any external activity.
 
 ## Forward performance
 
